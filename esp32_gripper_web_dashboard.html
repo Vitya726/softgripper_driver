@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ESP32 Gripper – Diagnosztika és Vezérlés</title>
+  <style>
+    :root {
+      --bg-app: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-inner: #0f172a;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-indigo: #818cf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-amber: #f59e0b;
+      --radius-lg: 16px;
+      --radius-md: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 1.15rem; font-weight: 700; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--accent-red);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .status-badge.connected {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--accent-green);
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    button {
+      font-family: inherit;
+      font-weight: 600;
+      border: none;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    button:active { transform: scale(0.97); }
+
+    .btn-primary { background: var(--accent-blue); color: #0f172a; padding: 9px 16px; font-size: 0.9rem; }
+    .btn-secondary { background: #334155; color: var(--text-main); padding: 9px 14px; font-size: 0.85rem; }
+    .btn-secondary.active { background: var(--accent-amber); color: #0f172a; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 860px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    /* Vizuális megfogó */
+    .visualizer-box {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    svg#gripper-svg { width: 100%; max-width: 340px; height: 170px; }
+
+    .cal-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-color);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .cal-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Szenzor kártyák */
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 520px) { .metrics-row { grid-template-columns: 1fr; } }
+
+    .metric-tile {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .metric-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; }
+    .metric-value { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .metric-raw {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 3px 6px;
+      border-radius: 6px;
+      margin-top: 2px;
+    }
+    .raw-error { color: var(--accent-red); font-weight: 700; background: rgba(239, 68, 68, 0.15); }
+    .raw-ok { color: var(--accent-green); }
+
+    .val-m1 { color: var(--accent-blue); }
+    .val-m2 { color: var(--accent-indigo); }
+    .val-pos { color: var(--accent-green); }
+
+    /* Vezérlő gombok */
+    .hold-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .btn-hold {
+      padding: 20px 12px;
+      font-size: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: #fff;
+    }
+    .btn-hold span { font-size: 0.75rem; opacity: 0.85; font-weight: 500; }
+    .btn-open { background: #15803d; border: 2px solid #22c55e; }
+    .btn-open.pressing { background: #22c55e; color: #052e16; }
+    .btn-close { background: #1d4ed8; border: 2px solid #3b82f6; }
+    .btn-close.pressing { background: #3b82f6; color: #0f172a; }
+
+    .sub-controls {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 10px;
+    }
+    .btn-stop { background: var(--accent-red); color: #fff; padding: 11px; }
+    .btn-tare { background: #6d28d9; color: #fff; padding: 11px; }
+
+    .speed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-card-inner);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+    }
+
+    /* Grafikon és időcsúszka */
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 240px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    canvas#force-chart { width: 100%; height: 100%; display: block; }
+
+    .timeline-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--bg-card-inner);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+    }
+
+    .timeline-controls input[type="range"] {
+      flex: 1;
+      min-width: 160px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .legend { display: flex; gap: 14px; font-size: 0.82rem; align-items: center; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-color { width: 12px; height: 12px; border-radius: 3px; }
+
+    .log-strip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      background: var(--bg-card-inner);
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>🤖 ESP32 Gripper Vezérlő</h1>
+        <div id="status-badge" class="status-badge">
+          <span class="status-dot"></span>
+          <span id="status-text">Nincs csatlakozva</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-demo" class="btn-secondary">Demó mód</button>
+        <button id="btn-connect" class="btn-primary">Bluetooth Csatlakozás</button>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <!-- BAL OLDAL: Vizuális állapot + Mérőszámok + RAW diagnosztika -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">Valós Idejű Állapot & Szenzor Diagnosztika</span>
+          <span id="pot-raw-badge" style="font-size: 0.78rem; color: var(--text-muted);">Pot ADC: 0</span>
+        </div>
+
+        <div class="visualizer-box">
+          <svg id="gripper-svg" viewBox="0 0 360 180" aria-label="Megfogó pofák helyzete">
+            <rect x="20" y="75" width="75" height="30" rx="6" fill="#334155" stroke="#64748b" stroke-width="2" />
+            <text x="57" y="94" fill="#cbd5e1" font-size="11" font-weight="bold" text-anchor="middle">MOTOR</text>
+            <rect id="actuator-rod" x="95" y="83" width="60" height="14" rx="3" fill="#94a3b8" />
+            <rect x="150" y="30" width="16" height="120" rx="4" fill="#475569" />
+
+            <!-- Felső pofa -->
+            <g id="jaw-top">
+              <rect x="166" y="42" width="125" height="18" rx="5" fill="#38bdf8" />
+              <rect id="pad-top" x="260" y="60" width="28" height="7" rx="2" fill="#22c55e" />
+            </g>
+
+            <!-- Alsó pofa -->
+            <g id="jaw-bottom">
+              <rect x="166" y="120" width="125" height="18" rx="5" fill="#818cf8" />
+              <rect id="pad-bottom" x="260" y="113" width="28" height="7" rx="2" fill="#22c55e" />
+            </g>
+
+            <text id="svg-gap-text" x="325" y="94" fill="#f8fafc" font-size="13" font-weight="bold" text-anchor="middle">0.0 mm</text>
+          </svg>
+
+          <!-- Potméter kalibráció -->
+          <div class="cal-bar">
+            <span>Ábra kalibrálás:</span>
+            <div class="cal-btns">
+              <button id="btn-set-closed" class="btn-secondary btn-sm" title="Állítsd be a jelenlegi helyzetet teljesen zárt (0 mm) állapotnak">Ez a ZÁRT (0 mm)</button>
+              <button id="btn-set-open" class="btn-secondary btn-sm" title="Állítsd be a jelenlegi helyzetet teljesen nyitott (30 mm) állapotnak">Ez a NYITOTT (30 mm)</button>
+              <button id="btn-invert-pot" class="btn-secondary btn-sm">Irány megfordítása</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric-tile">
+            <span class="metric-label">1. MÉRLEG (M1)</span>
+            <span id="val-m1" class="metric-value val-m1">0.0 g</span>
+            <div id="raw-m1" class="metric-raw">RAW: —</div>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">2. MÉRLEG (M2)</span>
+            <span id="val-m2" class="metric-value val-m2">0.0 g</span>
+            <div id="raw-m2" class="metric-raw">RAW: —</div>
+          </div>
+          <div class="metric-tile">
+            <span class="metric-label">POZÍCIÓ</span>
+            <span id="val-pos" class="metric-value val-pos">0.0 mm</span>
+            <div id="raw-pos-pct" class="metric-raw">Nyitottság: 0%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- JOBB OLDAL: Nyomva tartós vezérlés -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">Motor Vezérlés (Nyomva tartós)</span>
+        </div>
+
+        <div class="hold-controls">
+          <button id="btn-open" class="btn-hold btn-open">
+            ◀ NYITÁS
+            <span>Tartsd nyomva a nyitáshoz</span>
+          </button>
+          <button id="btn-close" class="btn-hold btn-close">
+            ZÁRÁS ▶
+            <span>Tartsd nyomva a záráshoz</span>
+          </button>
+        </div>
+
+        <div class="sub-controls">
+          <button id="btn-tare" class="btn-tare">⚖ Nullázás (Tare)</button>
+          <button id="btn-stop" class="btn-stop">■ ÁLLJ</button>
+          <button id="btn-clear-chart" class="btn-secondary">Grafikon törlés</button>
+        </div>
+
+        <div class="speed-row">
+          <span style="font-size: 0.9rem; font-weight: 600;">Motor sebesség (PWM)</span>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button id="btn-spd-down" class="btn-secondary" style="padding: 6px 14px;">−</button>
+            <span id="val-speed" style="font-weight: 700; min-width: 36px; text-align: center;">200</span>
+            <button id="btn-spd-up" class="btn-secondary" style="padding: 6px 14px;">+</button>
+          </div>
+        </div>
+
+        <div id="log-strip" class="log-strip">Rendszer kész. Nyomd meg a Bluetooth Csatlakozás gombot!</div>
+      </section>
+    </div>
+
+    <!-- ALSÓ SZEKCIÓ: Visszafelé görgethető grafikon -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">Mérlegcellák Élő és Visszanézhető Grafikonja</span>
+        <div class="legend">
+          <span class="legend-item"><span class="legend-color" style="background: var(--accent-blue);"></span> M1 (g)</span>
+          <span class="legend-item"><span class="legend-color" style="background: var(--accent-indigo);"></span> M2 (g)</span>
+        </div>
+      </div>
+
+      <div class="chart-wrapper">
+        <canvas id="force-chart"></canvas>
+      </div>
+
+      <div class="timeline-controls">
+        <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">Idővonal visszatekerése:</span>
+        <input id="history-slider" type="range" min="0" max="0" value="0" />
+        <span id="history-info" style="font-size: 0.8rem; color: var(--text-muted); min-width: 110px; text-align: right;">0 / 0 minta</span>
+        <button id="btn-live-follow" class="btn-secondary btn-sm active">Élő követés</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const BLE_CONFIG = {
+      DEVICE_NAME: 'ESP32_Gripper',
+      SERVICE_UUID: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      RX_UUID: '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      TX_UUID: '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
+    };
+
+    const state = {
+      isConnected: false,
+      isDemo: false,
+      speed: 200,
+      m1: 0,
+      m2: 0,
+      raw1: 0,
+      raw2: 0,
+      potRaw: 0,
+      // Potméter kalibráció (localStorage-ból mentve/betöltve)
+      potClosedRaw: Number(localStorage.getItem('potClosedRaw')) || 0,
+      potOpenRaw: Number(localStorage.getItem('potOpenRaw')) || 4095,
+      invertPot: localStorage.getItem('invertPot') === 'true',
+      // Teljes mérési előzmény
+      history: [],
+      windowSize: 80,      // Egyszerre látható pontok száma
+      viewEndIndex: 0,     // Hol áll a görgetősáv vége
+      isLiveFollow: true   // Kövesse-e automatikusan a legújabb adatot
+    };
+
+    const ui = {
+      statusBadge: document.getElementById('status-badge'),
+      statusText: document.getElementById('status-text'),
+      btnConnect: document.getElementById('btn-connect'),
+      btnDemo: document.getElementById('btn-demo'),
+      btnOpen: document.getElementById('btn-open'),
+      btnClose: document.getElementById('btn-close'),
+      btnStop: document.getElementById('btn-stop'),
+      btnTare: document.getElementById('btn-tare'),
+      btnClearChart: document.getElementById('btn-clear-chart'),
+      btnSpdUp: document.getElementById('btn-spd-up'),
+      btnSpdDown: document.getElementById('btn-spd-down'),
+      btnSetClosed: document.getElementById('btn-set-closed'),
+      btnSetOpen: document.getElementById('btn-set-open'),
+      btnInvertPot: document.getElementById('btn-invert-pot'),
+      valM1: document.getElementById('val-m1'),
+      valM2: document.getElementById('val-m2'),
+      rawM1: document.getElementById('raw-m1'),
+      rawM2: document.getElementById('raw-m2'),
+      valPos: document.getElementById('val-pos'),
+      rawPosPct: document.getElementById('raw-pos-pct'),
+      potRawBadge: document.getElementById('pot-raw-badge'),
+      valSpeed: document.getElementById('val-speed'),
+      logStrip: document.getElementById('log-strip'),
+      jawTop: document.getElementById('jaw-top'),
+      jawBottom: document.getElementById('jaw-bottom'),
+      padTop: document.getElementById('pad-top'),
+      padBottom: document.getElementById('pad-bottom'),
+      actuatorRod: document.getElementById('actuator-rod'),
+      svgGapText: document.getElementById('svg-gap-text'),
+      canvas: document.getElementById('force-chart'),
+      historySlider: document.getElementById('history-slider'),
+      historyInfo: document.getElementById('history-info'),
+      btnLiveFollow: document.getElementById('btn-live-follow')
+    };
+
+    // --- BLE KEZELŐ ---
+    class BleGripperClient {
+      constructor(onData, onStatus) {
+        this.device = null;
+        this.rxChar = null;
+        this.onData = onData;
+        this.onStatus = onStatus;
+        this.buffer = '';
+      }
+
+      async connect() {
+        if (!navigator.bluetooth) {
+          throw new Error('Ez a böngésző nem támogatja a Web Bluetooth-t (használj Chrome/Edge böngészőt).');
+        }
+        this.device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: BLE_CONFIG.DEVICE_NAME }],
+          optionalServices: [BLE_CONFIG.SERVICE_UUID]
+        });
+        this.device.addEventListener('gattserverdisconnected', () => this.onStatus(false));
+
+        const server = await this.device.gatt.connect();
+        const service = await server.getPrimaryService(BLE_CONFIG.SERVICE_UUID);
+        this.rxChar = await service.getCharacteristic(BLE_CONFIG.RX_UUID);
+        const txChar = await service.getCharacteristic(BLE_CONFIG.TX_UUID);
+
+        await txChar.startNotifications();
+        txChar.addEventListener('characteristicvaluechanged', (e) => {
+          const chunk = new TextDecoder().decode(e.target.value);
+          this.handleChunk(chunk);
+        });
+        this.onStatus(true);
+      }
+
+      disconnect() {
+        if (this.device && this.device.gatt.connected) this.device.gatt.disconnect();
+      }
+
+      handleChunk(chunk) {
+        this.buffer += chunk;
+        const lines = this.buffer.split('\n');
+        this.buffer = lines.pop();
+        lines.forEach(line => { if (line.trim()) this.onData(line.trim()); });
+      }
+
+      async send(cmd) {
+        if (!this.rxChar || !this.device?.gatt?.connected) return;
+        await this.rxChar.writeValueWithoutResponse(new TextEncoder().encode(cmd));
+      }
+    }
+
+    // --- GRAFIKON VISSZAJÁTSZÁSSAL ---
+    class HistoryChart {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        window.addEventListener('resize', () => this.resize());
+        this.resize();
+      }
+
+      resize() {
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.width = rect.width;
+        this.height = rect.height;
+        this.draw();
+      }
+
+      draw() {
+        const { ctx, width, height } = this;
+        ctx.clearRect(0, 0, width, height);
+
+        const padL = 48, padR = 16, padT = 18, padB = 26;
+        const plotW = width - padL - padR;
+        const plotH = height - padT - padB;
+
+        const total = state.history.length;
+        const endIdx = state.isLiveFollow ? total : Math.min(total, state.viewEndIndex);
+        const startIdx = Math.max(0, endIdx - state.windowSize);
+        const slice = state.history.slice(startIdx, endIdx);
+
+        // Skála meghatározása
+        let maxVal = 50;
+        let minVal = 0;
+        slice.forEach(pt => {
+          maxVal = Math.max(maxVal, pt.m1, pt.m2);
+          minVal = Math.min(minVal, pt.m1, pt.m2);
+        });
+        const range = Math.max(10, (maxVal - minVal) * 1.15);
+        const topVal = maxVal + (range - (maxVal - minVal)) * 0.5;
+        const botVal = topVal - range;
+
+        // Rácsvonalak
+        ctx.strokeStyle = '#334155';
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'right';
+
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH / 4) * i;
+          const val = topVal - (range / 4) * i;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(width - padR, y);
+          ctx.stroke();
+          ctx.fillText(`${val.toFixed(0)} g`, padL - 6, y + 4);
+        }
+
+        if (slice.length < 2) return;
+
+        const drawSeries = (key, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          slice.forEach((pt, idx) => {
+            const x = padL + (idx / (state.windowSize - 1)) * plotW;
+            const norm = (pt[key] - botVal) / range;
+            const y = padT + plotH - norm * plotH;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        };
+
+        drawSeries('m1', '#38bdf8');
+        drawSeries('m2', '#818cf8');
+
+        // Időbélyeg kiírás alulra
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.fillText(slice[0].time, padL, height - 6);
+        ctx.textAlign = 'right';
+        ctx.fillText(slice[slice.length - 1].time, width - padR, height - 6);
+      }
+    }
+
+    const chart = new HistoryChart(ui.canvas);
+
+    // --- POTMÉTER ÁTSZÁMÍTÁS KALIBRÁCIÓ ALAPJÁN ---
+    function computeCalibratedPosition(raw) {
+      const span = state.potOpenRaw - state.potClosedRaw;
+      let ratio = 0;
+      if (Math.abs(span) > 20) {
+        ratio = (raw - state.potClosedRaw) / span;
+      } else {
+        ratio = raw / 4095;
+      }
+      if (state.invertPot) ratio = 1 - ratio;
+      ratio = Math.max(0, Math.min(1, ratio));
+      return {
+        ratio,
+        mm: ratio * 30.0
+      };
+    }
+
+    function updateRawDiagnostics(el, rawVal) {
+      el.textContent = `RAW: ${rawVal}`;
+      // Tipikus HX711 hibajelek: pontosan 0, -1 vagy 8388607 (telített/szakadt)
+      const isFaulty = (rawVal === 0 || rawVal === -1 || Math.abs(rawVal) >= 8388600);
+      el.className = isFaulty ? 'metric-raw raw-error' : 'metric-raw raw-ok';
+      if (isFaulty) {
+        el.textContent += ' (HIBA / NINCS JEL)';
+      }
+    }
+
+    function updateTelemetry(m1, m2, raw1, raw2, potRaw) {
+      state.m1 = m1;
+      state.m2 = m2;
+      state.raw1 = raw1;
+      state.raw2 = raw2;
+      state.potRaw = potRaw;
+
+      const { ratio, mm } = computeCalibratedPosition(potRaw);
+
+      ui.valM1.textContent = `${m1.toFixed(1)} g`;
+      ui.valM2.textContent = `${m2.toFixed(1)} g`;
+      updateRawDiagnostics(ui.rawM1, raw1);
+      updateRawDiagnostics(ui.rawM2, raw2);
+
+      ui.valPos.textContent = `${mm.toFixed(1)} mm`;
+      ui.rawPosPct.textContent = `Nyitottság: ${(ratio * 100).toFixed(0)}%`;
+      ui.potRawBadge.textContent = `Pot ADC: ${potRaw} (Zárt: ${state.potClosedRaw}, Nyitott: ${state.potOpenRaw})`;
+
+      // SVG Pofák mozgatása (0 mm = összezárva, 30 mm = teljesen nyitva)
+      // Zárt állapotban a két pofa majdnem összeér (offset = +14 px), nyitva (-14 px)
+      const jawShift = (0.5 - ratio) * 26;
+      ui.jawTop.setAttribute('transform', `translate(0, ${jawShift.toFixed(1)})`);
+      ui.jawBottom.setAttribute('transform', `translate(0, ${(-jawShift).toFixed(1)})`);
+      ui.actuatorRod.setAttribute('width', (30 + ratio * 32).toFixed(1));
+      ui.svgGapText.textContent = `${mm.toFixed(1)} mm`;
+
+      // Szorítóerő színjelzés
+      const maxForce = Math.max(Math.abs(m1), Math.abs(m2));
+      const padColor = maxForce > 300 ? '#ef4444' : maxForce > 100 ? '#f59e0b' : '#22c55e';
+      ui.padTop.setAttribute('fill', padColor);
+      ui.padBottom.setAttribute('fill', padColor);
+
+      // Előzmény rögzítése
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+      state.history.push({ m1, m2, time: timeStr });
+
+      syncTimelineSlider();
+      chart.draw();
+    }
+
+    function syncTimelineSlider() {
+      const total = state.history.length;
+      ui.historySlider.max = total;
+      if (state.isLiveFollow) {
+        state.viewEndIndex = total;
+        ui.historySlider.value = total;
+      }
+      const shownEnd = state.isLiveFollow ? total : state.viewEndIndex;
+      ui.historyInfo.textContent = `${shownEnd} / ${total} minta`;
+    }
+
+    // --- BEJÖVŐ ADAT ÉRTELMEZÉSE ---
+    function handleIncomingLine(line) {
+      // Minta: M1:12.3|R1:145020|M2:0.0|R2:0|P:15.2|PR:2048
+      if (line.startsWith('M1:')) {
+        const parts = {};
+        line.split('|').forEach(pair => {
+          const [k, v] = pair.split(':');
+          parts[k] = parseFloat(v);
+        });
+        updateTelemetry(
+          parts.M1 || 0,
+          parts.M2 || 0,
+          Math.round(parts.R1 || 0),
+          Math.round(parts.R2 || 0),
+          Math.round(parts.PR || 0)
+        );
+      } else {
+        ui.logStrip.textContent = line;
+        if (line.includes('Sebesseg:')) {
+          const spd = parseInt(line.split(':')[1], 10);
+          if (!isNaN(spd)) {
+            state.speed = spd;
+            ui.valSpeed.textContent = spd;
+          }
+        }
+      }
+    }
+
+    function setConnectionUI(connected) {
+      state.isConnected = connected;
+      ui.statusBadge.classList.toggle('connected', connected);
+      ui.statusText.textContent = connected ? 'Csatlakozva (BLE)' : 'Nincs csatlakozva';
+      ui.btnConnect.textContent = connected ? 'Lecsatlakozás' : 'Bluetooth Csatlakozás';
+    }
+
+    const bleClient = new BleGripperClient(handleIncomingLine, setConnectionUI);
+
+    function sendCommand(cmd) {
+      if (state.isDemo) {
+        if (cmd === '1') demoDir = 1;
+        if (cmd === '2') demoDir = -1;
+        if (cmd === '0') demoDir = 0;
+        if (cmd === 'T') { demoBase1 = 0; demoBase2 = 0; }
+        ui.logStrip.textContent = `[DEMÓ] Parancs: ${cmd}`;
+        return;
+      }
+      if (!state.isConnected) {
+        ui.logStrip.textContent = 'Figyelem: Előbb csatlakozz az ESP32-höz!';
+        return;
+      }
+      bleClient.send(cmd);
+    }
+
+    function bindHoldButton(btn, startCmd) {
+      const start = (e) => {
+        e.preventDefault();
+        btn.classList.add('pressing');
+        sendCommand(startCmd);
+      };
+      const stop = (e) => {
+        if (!btn.classList.contains('pressing')) return;
+        e.preventDefault();
+        btn.classList.remove('pressing');
+        sendCommand('0');
+      };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointerleave', stop);
+      btn.addEventListener('pointercancel', stop);
+    }
+
+    bindHoldButton(ui.btnOpen, '1');
+    bindHoldButton(ui.btnClose, '2');
+
+    ui.btnStop.addEventListener('click', () => sendCommand('0'));
+    ui.btnTare.addEventListener('click', () => sendCommand('T'));
+    ui.btnSpdUp.addEventListener('click', () => sendCommand('+'));
+    ui.btnSpdDown.addEventListener('click', () => sendCommand('-'));
+
+    // Kalibráló gombok
+    ui.btnSetClosed.addEventListener('click', () => {
+      state.potClosedRaw = state.potRaw;
+      localStorage.setItem('potClosedRaw', state.potClosedRaw);
+      ui.logStrip.textContent = `Zárt végállás (0 mm) elmentve: ADC = ${state.potClosedRaw}`;
+    });
+
+    ui.btnSetOpen.addEventListener('click', () => {
+      state.potOpenRaw = state.potRaw;
+      localStorage.setItem('potOpenRaw', state.potOpenRaw);
+      ui.logStrip.textContent = `Nyitott végállás (30 mm) elmentve: ADC = ${state.potOpenRaw}`;
+    });
+
+    ui.btnInvertPot.addEventListener('click', () => {
+      state.invertPot = !state.invertPot;
+      localStorage.setItem('invertPot', state.invertPot);
+      ui.logStrip.textContent = `Potméter irány megfordítva (${state.invertPot ? 'Fordított' : 'Normál'})`;
+    });
+
+    // Grafikon görgetés és törlés
+    ui.historySlider.addEventListener('input', (e) => {
+      state.isLiveFollow = false;
+      ui.btnLiveFollow.classList.remove('active');
+      state.viewEndIndex = parseInt(e.target.value, 10);
+      syncTimelineSlider();
+      chart.draw();
+    });
+
+    ui.btnLiveFollow.addEventListener('click', () => {
+      state.isLiveFollow = true;
+      ui.btnLiveFollow.classList.add('active');
+      syncTimelineSlider();
+      chart.draw();
+    });
+
+    ui.btnClearChart.addEventListener('click', () => {
+      state.history = [];
+      state.isLiveFollow = true;
+      ui.btnLiveFollow.classList.add('active');
+      syncTimelineSlider();
+      chart.draw();
+    });
+
+    ui.btnConnect.addEventListener('click', async () => {
+      if (state.isConnected) {
+        bleClient.disconnect();
+        return;
+      }
+      try {
+        ui.logStrip.textContent = 'Bluetooth eszköz keresése...';
+        await bleClient.connect();
+        ui.logStrip.textContent = 'Sikeres csatlakozás!';
+      } catch (err) {
+        ui.logStrip.textContent = `Hiba: ${err.message}`;
+      }
+    });
+
+    // Demó mód
+    let demoInterval = null, demoDir = 0, demoPot = 2048, demoBase1 = 0, demoBase2 = 0;
+    ui.btnDemo.addEventListener('click', () => {
+      state.isDemo = !state.isDemo;
+      ui.btnDemo.classList.toggle('active', state.isDemo);
+      if (state.isDemo) {
+        setConnectionUI(true);
+        ui.statusText.textContent = 'Demó mód (Szimuláció)';
+        demoInterval = setInterval(() => {
+          demoPot = Math.max(200, Math.min(3900, demoPot + demoDir * 120));
+          const m1 = Math.max(0, (2000 - demoPot) * 0.15) + (Math.random() - 0.5) * 4;
+          updateTelemetry(m1, 0, Math.round(125000 + m1 * 420), 0, demoPot);
+        }, 200);
+      } else {
+        clearInterval(demoInterval);
+        setConnectionUI(false);
+      }
+    });
+  </script>
+</body>
+</html>
